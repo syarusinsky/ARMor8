@@ -16,6 +16,8 @@
 #include "Font.hpp"
 #include "Sprite.hpp"
 #include "SampleRateConverter.hpp"
+#include "CPPFile.hpp"
+
 
 #include <JuceHeader.h>
 
@@ -67,6 +69,9 @@ public:
 
     AudioProcessorValueTreeState& getVTS() { return apvts; }
 
+    void upgradePresetsIfNecessary();
+    void iterateThroughPresetBanks();
+
     // this is a workaround for the fact that vst plugins share memory across multiple
     // instances, so the static member variables of the event listeners end up sending
     // events to all instances of the plugin
@@ -76,6 +81,7 @@ public:
 private:
     ::AudioBuffer<float> sAudioBuffer;
 
+    CPPFile presetFile;
     PresetManager presetManager;
     MidiHandler midiHandler;
 

@@ -11,7 +11,6 @@
 
 #include "ARMor8Constants.hpp"
 #include "ARMor8PresetUpgrader.hpp"
-#include "CPPFile.hpp"
 #include "EventQueue.hpp"
 #include "Smoll.h"
 #include "theroomdisconnectlogo.h"
@@ -21,7 +20,8 @@
 //==============================================================================
 ARMor8VSTAudioProcessor::ARMor8VSTAudioProcessor()
     : sAudioBuffer(),
-      presetManager( sizeof(ARMor8PresetHeader), 20, new CPPFile("ARMor8Presets.spf") ),
+      presetFile( "ARMor8PresetsBank1.spf" ),
+      presetManager( sizeof(ARMor8PresetHeader), 20, &presetFile ),
       midiHandler(),
       font( Smoll_data ),
       logo( theroomdisconnectlogo_data ),
@@ -33,6 +33,7 @@ ARMor8VSTAudioProcessor::ARMor8VSTAudioProcessor()
                                   { std::make_unique<AudioParameterFloat> ("effect1", "Effect 1", NormalisableRange<float> (0.0f, 1.0f), 0),
                                     std::make_unique<AudioParameterFloat> ("effect2", "Effect 2", NormalisableRange<float> (0.0f, 1.0f), 0),
                                     std::make_unique<AudioParameterFloat> ("effect3", "Effect 3", NormalisableRange<float> (0.0f, 1.0f), 0),
+                                    std::make_unique<AudioParameterInt> ("presetBank", "Preset Bank", 0, 2, 0)
                                   }),
 #ifndef JucePlugin_PreferredChannelConfigurations
       AudioProcessor (BusesProperties()
@@ -56,117 +57,7 @@ ARMor8VSTAudioProcessor::ARMor8VSTAudioProcessor()
     armor8VoiceManager.setOperatorAmplitude(2, 0.0f);
     armor8VoiceManager.setOperatorAmplitude(3, 0.0f);
 
-    // upgrade presets if necessary
-    ARMor8VoiceState initPreset =
-    {
-        // operator 1
-        1000.0f,
-        false,
-        OscillatorMode::SINE,
-        0.0f,
-        2.0f,
-        0.0f,
-        2.0f,
-        1.0f,
-        0.0f,
-        2.0f,
-        false,
-        false,
-        false,
-        0.0f,
-        0.0f,
-        0.0f,
-        0.0f,
-        0.0f,
-        20000.0f,
-        0.0f,
-        0.0f,
-        0.0f,
-        0,
-
-        // operator 2
-        1000.0f,
-        false,
-        OscillatorMode::SINE,
-        0.0f,
-        2.0f,
-        0.0f,
-        2.0f,
-        1.0f,
-        0.0f,
-        2.0f,
-        false,
-        false,
-        false,
-        0.0f,
-        0.0f,
-        0.0f,
-        0.0f,
-        0.0f,
-        20000.0f,
-        0.0f,
-        0.0f,
-        0.0f,
-        0,
-
-        // operator 3
-        1000.0f,
-        false,
-        OscillatorMode::SINE,
-        0.0f,
-        2.0f,
-        0.0f,
-        2.0f,
-        1.0f,
-        0.0f,
-        2.0f,
-        false,
-        false,
-        false,
-        0.0f,
-        0.0f,
-        0.0f,
-        0.0f,
-        0.0f,
-        20000.0f,
-        0.0f,
-        0.0f,
-        0.0f,
-        0,
-
-        // operator 4
-        1000.0f,
-        false,
-        OscillatorMode::SINE,
-        0.0f,
-        2.0f,
-        0.0f,
-        2.0f,
-        1.0f,
-        0.0f,
-        2.0f,
-        false,
-        false,
-        false,
-        0.0f,
-        0.0f,
-        0.0f,
-        0.0f,
-        0.0f,
-        20000.0f,
-        0.0f,
-        0.0f,
-        0.0f,
-        0,
-
-        // global
-        false,
-        1,
-        0.0f,
-        false
-    };
-    ARMor8PresetUpgrader presetUpgrader( initPreset, armor8VoiceManager.getPresetHeader() );
-    presetManager.upgradePresets( &presetUpgrader );
+    this->upgradePresetsIfNecessary();
 
     sAudioBuffer.registerCallback( &armor8VoiceManager );
 
@@ -445,6 +336,12 @@ void ARMor8VSTAudioProcessor::setStateInformation (const void* data, int sizeInB
                 apvts.replaceState (newTree);
             }
 
+            if (apvts.state.hasProperty("presetBank"))
+            {
+                presetFile = CPPFile( "ARMor8PresetsBank" + std::to_string(static_cast<int> (*apvts.getRawParameterValue("presetBank")) + 1) +".spf" );
+                this->upgradePresetsIfNecessary();
+            }
+
             if (apvts.state.hasProperty("voiceState"))
             {
                 juce::MemoryBlock* voiceStateMemoryBlock = apvts.state.getProperty("voiceState").getBinaryData();
@@ -476,6 +373,141 @@ void ARMor8VSTAudioProcessor::dispatchEventsForIds (const unsigned int processor
                     &IARMor8LCDRefreshEventListener::onARMor8LCDRefreshEvent>::juceDispatchQueuedEvents( processorId, processorEditorId );
     EventDispatcher<IKeyEventListener, KeyEvent, &IKeyEventListener::onKeyEvent>::juceDispatchQueuedEvents( processorId, processorEditorId );
     EventDispatcher<IPitchEventListener, PitchEvent, &IPitchEventListener::onPitchEvent>::juceDispatchQueuedEvents( processorId, processorEditorId );
+}
+
+void ARMor8VSTAudioProcessor::upgradePresetsIfNecessary()
+{
+    // upgrade presets if necessary
+    ARMor8VoiceState initPreset =
+    {
+        // operator 1
+        1000.0f,
+        false,
+        OscillatorMode::SINE,
+        0.0f,
+        2.0f,
+        0.0f,
+        2.0f,
+        1.0f,
+        0.0f,
+        2.0f,
+        false,
+        false,
+        false,
+        0.0f,
+        0.0f,
+        0.0f,
+        0.0f,
+        0.0f,
+        20000.0f,
+        0.0f,
+        0.0f,
+        0.0f,
+        0,
+
+        // operator 2
+        1000.0f,
+        false,
+        OscillatorMode::SINE,
+        0.0f,
+        2.0f,
+        0.0f,
+        2.0f,
+        1.0f,
+        0.0f,
+        2.0f,
+        false,
+        false,
+        false,
+        0.0f,
+        0.0f,
+        0.0f,
+        0.0f,
+        0.0f,
+        20000.0f,
+        0.0f,
+        0.0f,
+        0.0f,
+        0,
+
+        // operator 3
+        1000.0f,
+        false,
+        OscillatorMode::SINE,
+        0.0f,
+        2.0f,
+        0.0f,
+        2.0f,
+        1.0f,
+        0.0f,
+        2.0f,
+        false,
+        false,
+        false,
+        0.0f,
+        0.0f,
+        0.0f,
+        0.0f,
+        0.0f,
+        20000.0f,
+        0.0f,
+        0.0f,
+        0.0f,
+        0,
+
+        // operator 4
+        1000.0f,
+        false,
+        OscillatorMode::SINE,
+        0.0f,
+        2.0f,
+        0.0f,
+        2.0f,
+        1.0f,
+        0.0f,
+        2.0f,
+        false,
+        false,
+        false,
+        0.0f,
+        0.0f,
+        0.0f,
+        0.0f,
+        0.0f,
+        20000.0f,
+        0.0f,
+        0.0f,
+        0.0f,
+        0,
+
+        // global
+        false,
+        1,
+        0.0f,
+        false
+    };
+
+    ARMor8PresetUpgrader presetUpgrader( initPreset, armor8VoiceManager.getPresetHeader() );
+    presetManager.upgradePresets( &presetUpgrader );
+}
+
+void ARMor8VSTAudioProcessor::iterateThroughPresetBanks()
+{
+    if (auto* intParam = dynamic_cast<juce::AudioParameterInt*> (apvts.getParameter ("presetBank")))
+    {
+        int minVal = intParam->getRange().getStart();
+        int maxVal = intParam->getRange().getEnd();
+        int current = intParam->get();
+
+        int next = (current >= maxVal) ? minVal : (current + 1);
+
+        intParam->beginChangeGesture();
+        *intParam = next;
+        intParam->endChangeGesture();
+
+        presetFile = CPPFile( "ARMor8PresetsBank" + std::to_string(static_cast<int> (*apvts.getRawParameterValue("presetBank")) + 1) +".spf" );
+        this->upgradePresetsIfNecessary();
+    }
 }
 
 //==============================================================================
